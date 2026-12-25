@@ -1,0 +1,45 @@
+--- app.py	2026-12-24 18:51:48.378681125 +0000
++++ app_patched.py	2026-12-24 18:52:09.302682368 +0000
+@@ -11,6 +11,7 @@
+ """
+ 
+ from flask import Flask, request, g, redirect, url_for
++from markupsafe import escape
+ import sqlite3
+ import os
+ 
+@@ -86,15 +87,16 @@
+     username = request.form.get("username", "")
+     password = request.form.get("password", "")
+ 
+-    # --- УЯЗВИМЫЙ КОД: строки конкатенируются прямо в SQL-запрос ---
+-    query = f"SELECT id, username, is_admin FROM users WHERE username = '{username}' AND password = '{password}'"
++    # --- ПАТЧ: параметризованный запрос, значения никогда не попадают
++    #     напрямую в текст SQL-запроса ---
++    query = "SELECT id, username, is_admin FROM users WHERE username = ? AND password = ?"
+     db = get_db()
+     cur = db.cursor()
+     try:
+-        cur.execute(query)
++        cur.execute(query, (username, password))
+         row = cur.fetchone()
+-    except sqlite3.Error as e:
+-        return f"<p>Ошибка запроса: {e}</p><p>Запрос: {query}</p>", 400
++    except sqlite3.Error:
++        return "<p>Ошибка запроса</p>", 400
+ 
+     if row:
+         user_id, uname, is_admin = row
+@@ -123,9 +125,10 @@
+     cur.execute("SELECT author, body FROM comments ORDER BY id DESC")
+     rows = cur.fetchall()
+ 
+-    # --- УЯЗВИМЫЙ КОД: body вставляется в HTML как есть, без экранирования ---
++    # --- ПАТЧ: author и body экранируются перед вставкой в HTML,
++    #     спецсимволы <, >, &, " превращаются в HTML-сущности ---
+     items_html = "".join(
+-        f"<li><b>{author}</b>: {body}</li>" for author, body in rows
++        f"<li><b>{escape(author)}</b>: {escape(body)}</li>" for author, body in rows
+     )
+ 
+     return f"""
